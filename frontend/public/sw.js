@@ -1,8 +1,9 @@
-const CACHE_NAME = 'thapar-connect-v1';
+const CACHE_NAME = 'thapar-connect-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/favicon.svg',
   '/favicon.ico',
 ];
 

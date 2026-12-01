@@ -186,24 +186,41 @@ export const CabsPage: React.FC = () => {
       return;
     }
     setLocatingNearMe(true);
+
+    const onSuccess = (pos: GeolocationPosition) => {
+      setActiveHub(null);
+      setSearchQuery('');
+      setActiveSpatialLabel('Your Current Location');
+      setSearchCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      setSortBy('distance,asc');
+      setLocatingNearMe(false);
+    };
+
+    const onFinalError = (err: GeolocationPositionError) => {
+      setLocatingNearMe(false);
+      setGeoError(
+        err.code === 1
+          ? 'Location permission denied. Enable browser location access or type a destination.'
+          : 'Browser location unavailable (Windows/device location may be off). Type a destination or click a Spatial hub instead.'
+      );
+    };
+
+    // Prefer fast network/Wi-Fi positioning on desktop; avoid strict GPS lock failures
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setActiveHub(null);
-        setSearchQuery('');
-        setActiveSpatialLabel('Your Current Location');
-        setSearchCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setSortBy('distance,asc');
-        setLocatingNearMe(false);
-      },
+      onSuccess,
       (err) => {
-        setLocatingNearMe(false);
-        setGeoError(
-          err.code === 1
-            ? 'Location permission denied. Enable browser location access or type a destination.'
-            : 'Unable to determine your current location.'
-        );
+        if (err.code === 1) {
+          onFinalError(err);
+          return;
+        }
+        // Fallback retry with relaxed accuracy & cached fix
+        navigator.geolocation.getCurrentPosition(onSuccess, onFinalError, {
+          enableHighAccuracy: false,
+          maximumAge: 600000,
+          timeout: 12000,
+        });
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: false, maximumAge: 300000, timeout: 8000 }
     );
   };
 

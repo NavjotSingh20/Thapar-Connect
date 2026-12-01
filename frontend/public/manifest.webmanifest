@@ -4,8 +4,8 @@
   "description": "Campus cab pooling & marketplace for Thapar Institute of Engineering & Technology",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#800000",
+  "background_color": "#F6F7F5",
+  "theme_color": "#20251F",
   "orientation": "portrait-primary",
   "icons": [
     {
