@@ -106,6 +106,33 @@ class CabGroupServiceTest {
     }
 
     @Test
+    void createCabGroup_withoutDropCoords_usesGeocodingService() {
+        CreateCabGroupRequest request = CreateCabGroupRequest.builder()
+                .dropPoint("Ardee Mall, Gurgaon")
+                .departureTime(Instant.now().plusSeconds(7200))
+                .totalSeats(4)
+                .estimatedFare(BigDecimal.valueOf(900))
+                .build();
+
+        when(userRepository.findById(creatorId)).thenReturn(Optional.of(creator));
+        when(geocodingService.geocode("Thapar University Campus, Patiala"))
+                .thenReturn(new GeocodingService.Coordinates(30.3547, 76.3697));
+        when(geocodingService.geocode("Ardee Mall, Gurgaon"))
+                .thenReturn(new GeocodingService.Coordinates(28.4321, 77.0812));
+        when(cabGroupRepository.save(any(CabGroup.class))).thenAnswer(inv -> {
+            CabGroup cg = inv.getArgument(0);
+            cg.setId(UUID.randomUUID());
+            return cg;
+        });
+
+        CabGroupDetailDto result = cabGroupService.createCabGroup(creatorId, request);
+
+        assertEquals(28.4321, result.getDropLat(), 0.0001);
+        assertEquals(77.0812, result.getDropLng(), 0.0001);
+        verify(geocodingService).geocode("Ardee Mall, Gurgaon");
+    }
+
+    @Test
     void createCabGroup_pastDeparture_throwsBadRequest() {
         CreateCabGroupRequest request = CreateCabGroupRequest.builder()
                 .dropPoint("Chandigarh Airport")

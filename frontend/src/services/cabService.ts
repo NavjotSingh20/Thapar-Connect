@@ -6,9 +6,21 @@ import {
   CreateCabRequest,
   JoinCabRequest,
   CabFilterParams,
+  LocationSuggestion,
 } from '@/types';
 
 export const cabService = {
+  async geocodeLocation(query: string): Promise<LocationSuggestion> {
+    const res = await api.get('/cabs/geocode', { params: { query } });
+    return unwrapData<LocationSuggestion>(res);
+  },
+
+  async suggestLocations(query: string, limit = 5): Promise<LocationSuggestion[]> {
+    const res = await api.get('/cabs/geocode/suggestions', { params: { query, limit } });
+    const data = unwrapData<LocationSuggestion[]>(res);
+    return Array.isArray(data) ? data : [];
+  },
+
   async getCabGroups(params?: CabFilterParams): Promise<CabGroupSummaryDto[]> {
     const res = await api.get('/cabs', { params });
     const data = unwrapData<CabGroupSummaryDto[]>(res);

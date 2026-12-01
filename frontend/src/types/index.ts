@@ -136,11 +136,11 @@ export interface CabGroupDetailDto extends CabGroupSummaryDto {
 
 export interface CreateCabRequest {
   pickupPoint: string;
-  pickupLat: number;
-  pickupLng: number;
+  pickupLat?: number;
+  pickupLng?: number;
   dropPoint: string;
-  dropLat: number;
-  dropLng: number;
+  dropLat?: number;
+  dropLng?: number;
   departureTime: string;
   totalSeats: number;
   estimatedFare: number;

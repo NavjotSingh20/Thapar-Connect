@@ -61,7 +61,7 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/marketplace/listings/my-listings").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/cabs/my-history").authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/v1/cabs", "/api/v1/cabs/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/cabs", "/api/v1/cabs/geocode/**", "/api/v1/cabs/*").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/marketplace/listings", "/api/v1/marketplace/listings/*").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()

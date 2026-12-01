@@ -30,6 +30,8 @@ public class OnboardingEnforcementFilter extends OncePerRequestFilter {
 
     private static final List<String> PERMITTED_PATTERNS = List.of(
             "/api/v1/auth/**",
+            "/api/v1/cabs/geocode",
+            "/api/v1/cabs/geocode/**",
             "/api/v1/users/me",
             "/api/v1/users/me/onboard",
             "/v3/api-docs/**",

@@ -24,12 +24,10 @@ public class CreateCabGroupRequest {
     @NotBlank(message = "dropPoint cannot be blank")
     private String dropPoint;
 
-    @NotNull(message = "dropLat is required")
     @DecimalMin(value = "-90.0", message = "dropLat must be between -90 and 90")
     @DecimalMax(value = "90.0", message = "dropLat must be between -90 and 90")
     private Double dropLat;
 
-    @NotNull(message = "dropLng is required")
     @DecimalMin(value = "-180.0", message = "dropLng must be between -180 and 180")
     @DecimalMax(value = "180.0", message = "dropLng must be between -180 and 180")
     private Double dropLng;

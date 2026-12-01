@@ -24,6 +24,30 @@ import java.util.UUID;
 public class CabGroupController {
 
     private final CabGroupService cabGroupService;
+    private final GeocodingService geocodingService;
+
+    @GetMapping("/geocode")
+    @Operation(summary = "Geocode location", description = "Resolves a location name to geographic coordinates using campus cache and OpenStreetMap Nominatim")
+    public ResponseEntity<GeocodingService.LocationSuggestion> geocodeLocation(
+            @RequestParam String query
+    ) {
+        String cleanQuery = query != null ? query.trim() : "";
+        if (cleanQuery.isEmpty()) {
+            GeocodingService.Coordinates def = geocodingService.getCampusDefaultCoordinates();
+            return ResponseEntity.ok(new GeocodingService.LocationSuggestion("Thapar University Campus, Patiala", def.latitude(), def.longitude()));
+        }
+        GeocodingService.Coordinates coords = geocodingService.geocode(cleanQuery);
+        return ResponseEntity.ok(new GeocodingService.LocationSuggestion(cleanQuery, coords.latitude(), coords.longitude()));
+    }
+
+    @GetMapping("/geocode/suggestions")
+    @Operation(summary = "Suggest locations", description = "Returns location autocomplete suggestions with coordinates")
+    public ResponseEntity<List<GeocodingService.LocationSuggestion>> suggestLocations(
+            @RequestParam String query,
+            @RequestParam(defaultValue = "5") int limit
+    ) {
+        return ResponseEntity.ok(geocodingService.suggestLocations(query, limit));
+    }
 
     @PostMapping
     @Operation(summary = "Create cab group", description = "Creates a new cab pooling group with drop coordinates and departure time")

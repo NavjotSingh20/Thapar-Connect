@@ -41,6 +41,9 @@ class CabGroupControllerTest {
     @Mock
     private CabGroupService cabGroupService;
 
+    @Mock
+    private GeocodingService geocodingService;
+
     @InjectMocks
     private CabGroupController cabGroupController;
 
@@ -297,5 +300,28 @@ class CabGroupControllerTest {
         mockMvc.perform(patch("/api/v1/cabs/{id}/close", cabId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
+    }
+
+    @Test
+    void geocodeLocation_validQuery_returnsCoordinates() throws Exception {
+        when(geocodingService.geocode("Ardee Mall, Gurgaon"))
+                .thenReturn(new GeocodingService.Coordinates(28.4321, 77.0812));
+
+        mockMvc.perform(get("/api/v1/cabs/geocode").param("query", "Ardee Mall, Gurgaon"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Ardee Mall, Gurgaon"))
+                .andExpect(jsonPath("$.latitude").value(28.4321))
+                .andExpect(jsonPath("$.longitude").value(77.0812));
+    }
+
+    @Test
+    void suggestLocations_validQuery_returnsList() throws Exception {
+        when(geocodingService.suggestLocations("Chandigarh", 5))
+                .thenReturn(List.of(new GeocodingService.LocationSuggestion("Chandigarh Airport (IXC)", 30.6735, 76.7885)));
+
+        mockMvc.perform(get("/api/v1/cabs/geocode/suggestions").param("query", "Chandigarh"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Chandigarh Airport (IXC)"))
+                .andExpect(jsonPath("$[0].latitude").value(30.6735));
     }
 }

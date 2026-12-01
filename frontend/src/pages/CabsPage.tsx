@@ -12,10 +12,13 @@ import {
   Calendar,
   ChevronDown,
   Navigation,
+  LocateFixed,
+  Loader2,
+  MapPin,
 } from 'lucide-react';
 import { cabService } from '@/services/cabService';
 import { useAuthStore } from '@/store/useAuthStore';
-import { CabGroupSummaryDto, CabGroupDetailDto } from '@/types';
+import { CabGroupSummaryDto, CabGroupDetailDto, LocationSuggestion } from '@/types';
 import { CabCard } from '@/components/cabs/CabCard';
 import { CreateCabModal } from '@/components/cabs/CreateCabModal';
 import { JoinRequestModal } from '@/components/cabs/JoinRequestModal';
@@ -47,11 +50,17 @@ export const CabsPage: React.FC = () => {
   // Filters & Search State
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeHub, setActiveHub] = useState<string | null>(null);
+  const [activeSpatialLabel, setActiveSpatialLabel] = useState<string | null>(null);
   const [searchCoords, setSearchCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState<boolean>(false);
+  const [geocodingSearch, setGeocodingSearch] = useState<boolean>(false);
+  const [locatingNearMe, setLocatingNearMe] = useState<boolean>(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [minSeats, setMinSeats] = useState<number | undefined>(undefined);
   const [maxFare, setMaxFare] = useState<number | undefined>(undefined);
-  const [sortBy, setSortBy] = useState<string>('distance');
+  const [sortBy, setSortBy] = useState<string>('distance,asc');
   const [showFilterDrawer, setShowFilterDrawer] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
@@ -99,8 +108,29 @@ export const CabsPage: React.FC = () => {
     fetchCabs();
   }, [searchCoords, selectedDate, minSeats, maxFare, sortBy]);
 
-  // Client-side text query search refinement
+  // Debounced location suggestions while typing in search bar
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 3 || activeSpatialLabel === trimmed) {
+      setLocationSuggestions([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const results = await cabService.suggestLocations(trimmed, 5);
+        setLocationSuggestions(results);
+      } catch {
+        setLocationSuggestions([]);
+      }
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, activeSpatialLabel]);
+
+  // Client-side text query search refinement only when no active coordinate search is applied
   const filteredCabs = useMemo(() => {
+    if (searchCoords) return cabs;
     if (!searchQuery.trim()) return cabs;
     const q = searchQuery.toLowerCase().trim();
     return cabs.filter(
@@ -110,27 +140,99 @@ export const CabsPage: React.FC = () => {
         c.creator?.name?.toLowerCase().includes(q) ||
         c.creator?.hostel?.toLowerCase().includes(q)
     );
-  }, [cabs, searchQuery]);
+  }, [cabs, searchQuery, searchCoords]);
+
+  const handleGeocodeSearch = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = searchQuery.trim();
+    setGeoError(null);
+    setShowSuggestions(false);
+
+    if (!trimmed) {
+      setActiveHub(null);
+      setActiveSpatialLabel(null);
+      setSearchCoords(null);
+      return;
+    }
+
+    setGeocodingSearch(true);
+    try {
+      const resolved = await cabService.geocodeLocation(trimmed);
+      setActiveHub(null);
+      setActiveSpatialLabel(trimmed);
+      setSearchCoords({ lat: resolved.latitude, lng: resolved.longitude });
+      setSortBy('distance,asc');
+    } catch {
+      setGeoError('Could not resolve that location right now. Showing text matches instead.');
+    } finally {
+      setGeocodingSearch(false);
+    }
+  };
+
+  const handleSuggestionSelect = (item: LocationSuggestion) => {
+    setSearchQuery(item.name);
+    setActiveHub(null);
+    setActiveSpatialLabel(item.name);
+    setSearchCoords({ lat: item.latitude, lng: item.longitude });
+    setSortBy('distance,asc');
+    setShowSuggestions(false);
+    setGeoError(null);
+  };
+
+  const handleNearMe = () => {
+    setGeoError(null);
+    if (!navigator.geolocation) {
+      setGeoError('Geolocation is not supported by your browser.');
+      return;
+    }
+    setLocatingNearMe(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setActiveHub(null);
+        setSearchQuery('');
+        setActiveSpatialLabel('Your Current Location');
+        setSearchCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setSortBy('distance,asc');
+        setLocatingNearMe(false);
+      },
+      (err) => {
+        setLocatingNearMe(false);
+        setGeoError(
+          err.code === 1
+            ? 'Location permission denied. Enable browser location access or type a destination.'
+            : 'Unable to determine your current location.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   const handleHubSelect = (hub: QuickHub) => {
+    setGeoError(null);
     if (activeHub === hub.name) {
       setActiveHub(null);
+      setActiveSpatialLabel(null);
       setSearchCoords(null);
     } else {
       setActiveHub(hub.name);
+      setActiveSpatialLabel(hub.name);
       setSearchCoords(hub.coords);
       setSearchQuery('');
+      setSortBy('distance,asc');
     }
   };
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setActiveHub(null);
+    setActiveSpatialLabel(null);
     setSearchCoords(null);
+    setLocationSuggestions([]);
+    setGeoError(null);
     setSelectedDate('');
     setMinSeats(undefined);
     setMaxFare(undefined);
-    setSortBy('distance');
+    setSortBy('distance,asc');
   };
 
   const handleOpenCreateModal = () => {
@@ -198,11 +300,11 @@ export const CabsPage: React.FC = () => {
           prev.map((c) =>
             c.id === joinedCabId
               ? {
-                  ...c,
-                  myMemberStatus: 'CONFIRMED',
-                  seatsTaken: c.seatsTaken + (member.seatsRequested || 1),
-                  seatsAvailable: Math.max(0, c.seatsAvailable - (member.seatsRequested || 1)),
-                }
+                ...c,
+                myMemberStatus: 'CONFIRMED',
+                seatsTaken: c.seatsTaken + (member.seatsRequested || 1),
+                seatsAvailable: Math.max(0, c.seatsAvailable - (member.seatsRequested || 1)),
+              }
               : c
           )
         );
@@ -273,28 +375,82 @@ export const CabsPage: React.FC = () => {
       {/* Search, Filter Bar, Quick Hubs */}
       <div className="space-y-3">
         <div className="flex flex-col md:flex-row gap-3">
-          {/* Search Box */}
-          <div className="relative flex-1">
+          {/* Search Box with Geocoding & Autocomplete */}
+          <form onSubmit={handleGeocodeSearch} className="relative flex-1">
             <Search className="absolute left-3.5 top-3 h-4 w-4 text-[#20251F]/50 dark:text-slate-400" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by drop destination, pickup, or student..."
-              className="w-full rounded-xl border border-[#B7BEB2] bg-[#F6F7F5] py-2.5 pl-10 pr-4 text-xs sm:text-sm text-[#20251F] placeholder-[#20251F]/50 shadow-xs focus:border-[#20251F] focus:outline-none focus:ring-1 focus:ring-[#20251F] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearchQuery(val);
+                setShowSuggestions(true);
+                if (!val.trim() && !activeHub) {
+                  setSearchCoords(null);
+                  setActiveSpatialLabel(null);
+                }
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
+              placeholder="Search destination (e.g. Ardee Mall, Gurgaon) & press Enter..."
+              className="w-full rounded-xl border border-[#B7BEB2] bg-[#F6F7F5] py-2.5 pl-10 pr-24 text-xs sm:text-sm text-[#20251F] placeholder-[#20251F]/50 shadow-xs focus:border-[#20251F] focus:outline-none focus:ring-1 focus:ring-[#20251F] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
             />
-          </div>
+            <button
+              type="submit"
+              disabled={geocodingSearch}
+              className="absolute right-1.5 top-1.5 inline-flex items-center gap-1 rounded-lg bg-[#20251F] px-3 py-1.5 text-xs font-semibold text-[#F6F7F5] transition hover:bg-[#313830] disabled:opacity-60"
+            >
+              {geocodingSearch ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                'Search'
+              )}
+            </button>
 
-          {/* Action Buttons: Filter drawer toggle, Sort dropdown, View Mode */}
-          <div className="flex items-center gap-2">
+            {showSuggestions && locationSuggestions.length > 0 && (
+              <div className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-[#B7BEB2] bg-[#F6F7F5] shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                {locationSuggestions.map((item, idx) => (
+                  <button
+                    type="button"
+                    key={`${item.name}-${idx}`}
+                    onMouseDown={() => handleSuggestionSelect(item)}
+                    className="flex w-full items-start gap-2.5 border-b border-[#B7BEB2]/30 px-3.5 py-2.5 text-left text-xs text-[#20251F] last:border-b-0 hover:bg-[#E6E9E3] dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    <span className="line-clamp-2">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </form>
+
+          {/* Action Buttons: Near Me, Filter drawer toggle, Sort dropdown, View Mode */}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            {/* Near Me Geolocation */}
+            <button
+              type="button"
+              onClick={handleNearMe}
+              disabled={locatingNearMe}
+              title="Sort pools nearest to your current GPS location"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold shadow-xs transition-colors ${activeSpatialLabel === 'Your Current Location'
+                ? 'border-[#20251F] bg-[#A3D65C] text-[#20251F]'
+                : 'border-[#B7BEB2] bg-[#E6E9E3] text-[#20251F] hover:bg-[#d8ded4]'
+                }`}
+            >
+              {locatingNearMe ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="h-3.5 w-3.5" />
+              )}
+              Near Me
+            </button>
             {/* Filter Toggle */}
             <button
               onClick={() => setShowFilterDrawer(!showFilterDrawer)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xs transition-colors ${
-                showFilterDrawer || selectedDate || minSeats || maxFare
-                  ? 'border-[#20251F] bg-[#20251F] text-[#F6F7F5]'
-                  : 'border-[#B7BEB2] bg-[#E6E9E3] text-[#20251F] hover:bg-[#d8ded4]'
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xs transition-colors ${showFilterDrawer || selectedDate || minSeats || maxFare
+                ? 'border-[#20251F] bg-[#20251F] text-[#F6F7F5]'
+                : 'border-[#B7BEB2] bg-[#E6E9E3] text-[#20251F] hover:bg-[#d8ded4]'
+                }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               Filters
@@ -321,22 +477,20 @@ export const CabsPage: React.FC = () => {
             <div className="hidden sm:flex items-center rounded-xl border border-[#B7BEB2] bg-[#E6E9E3] p-1 dark:border-slate-800 dark:bg-slate-900">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-lg transition-colors ${
-                  viewMode === 'grid'
-                    ? 'bg-[#F6F7F5] text-[#20251F] shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                    : 'text-[#20251F]/50 hover:text-[#20251F]'
-                }`}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid'
+                  ? 'bg-[#F6F7F5] text-[#20251F] shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-[#20251F]/50 hover:text-[#20251F]'
+                  }`}
                 title="Grid view"
               >
                 <LayoutGrid className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-lg transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-[#F6F7F5] text-[#20251F] shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                    : 'text-[#20251F]/50 hover:text-[#20251F]'
-                }`}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list'
+                  ? 'bg-[#F6F7F5] text-[#20251F] shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                  : 'text-[#20251F]/50 hover:text-[#20251F]'
+                  }`}
                 title="List view"
               >
                 <List className="w-4 h-4" />
@@ -346,7 +500,7 @@ export const CabsPage: React.FC = () => {
         </div>
 
         {/* Quick Hub Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
           <span className="text-xs font-medium text-[#20251F]/60 dark:text-slate-400 flex items-center gap-1 mr-1 shrink-0">
             <Navigation className="w-3 h-3" /> Spatial:
           </span>
@@ -356,11 +510,10 @@ export const CabsPage: React.FC = () => {
               <button
                 key={hub.name}
                 onClick={() => handleHubSelect(hub)}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all ${
-                  isSelected
-                    ? 'bg-[#20251F] text-[#F6F7F5] shadow-xs'
-                    : 'border border-[#B7BEB2]/60 bg-[#E6E9E3] text-[#20251F] hover:bg-[#d8ded4]'
-                }`}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all ${isSelected
+                  ? 'bg-[#20251F] text-[#F6F7F5] shadow-xs'
+                  : 'border border-[#B7BEB2]/60 bg-[#E6E9E3] text-[#20251F] hover:bg-[#d8ded4]'
+                  }`}
               >
                 {hub.name}
               </button>
@@ -370,6 +523,7 @@ export const CabsPage: React.FC = () => {
             <button
               onClick={() => {
                 setActiveHub(null);
+                setActiveSpatialLabel(null);
                 setSearchCoords(null);
               }}
               className="shrink-0 text-xs text-[#20251F] font-semibold hover:underline px-2"
@@ -378,6 +532,34 @@ export const CabsPage: React.FC = () => {
             </button>
           )}
         </div>
+
+        {/* Active Coordinate Search Banner / Geolocation Warning */}
+        {geoError && (
+          <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+            <span>{geoError}</span>
+            <button onClick={() => setGeoError(null)} className="ml-2 font-semibold hover:underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+        {searchCoords && activeSpatialLabel && (
+          <div className="flex items-center justify-between rounded-xl border border-[#A3D65C]/60 bg-[#A3D65C]/15 px-3.5 py-2 text-xs text-[#20251F] dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+            <span className="flex items-center gap-1.5 font-medium truncate">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              Showing distances from <strong className="truncate">{activeSpatialLabel}</strong> ({searchCoords.lat.toFixed(4)}, {searchCoords.lng.toFixed(4)})
+            </span>
+            <button
+              onClick={() => {
+                setActiveHub(null);
+                setActiveSpatialLabel(null);
+                setSearchCoords(null);
+              }}
+              className="ml-3 shrink-0 font-semibold hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+        )}
 
         {/* Expandable Filter Drawer */}
         {showFilterDrawer && (

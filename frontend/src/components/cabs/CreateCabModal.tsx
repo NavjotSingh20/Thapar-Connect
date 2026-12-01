@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   MapPin,
@@ -38,16 +38,16 @@ export const CreateCabModal: React.FC<CreateCabModalProps> = ({
   onSuccess,
 }) => {
   const [pickupPoint, setPickupPoint] = useState(DEFAULT_PICKUP.name);
-  const pickupCoords = {
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>({
     lat: DEFAULT_PICKUP.latitude,
     lng: DEFAULT_PICKUP.longitude,
-  };
+  });
 
   const [dropPoint, setDropPoint] = useState('');
-  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number }>({
-    lat: 30.6735,
-    lng: 76.7885,
-  });
+  const [dropCoords, setDropCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [dropSuggestions, setDropSuggestions] = useState<LocationSuggestion[]>([]);
+  const [showDropSuggestions, setShowDropSuggestions] = useState<boolean>(false);
+  const [loadingSuggestions, setLoadingSuggestions] = useState<boolean>(false);
 
   // Tomorrow morning default
   const defaultDeparture = new Date(Date.now() + 12 * 3600 * 1000);
@@ -68,11 +68,36 @@ export const CreateCabModal: React.FC<CreateCabModalProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const query = dropPoint.trim();
+    if (!isOpen || query.length < 3 || dropCoords !== null) {
+      setDropSuggestions([]);
+      setLoadingSuggestions(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setLoadingSuggestions(true);
+      try {
+        const results = await cabService.suggestLocations(query, 5);
+        setDropSuggestions(results);
+      } catch {
+        setDropSuggestions([]);
+      } finally {
+        setLoadingSuggestions(false);
+      }
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [dropPoint, dropCoords, isOpen]);
+
   if (!isOpen) return null;
 
   const handleSelectDestination = (dest: LocationSuggestion) => {
     setDropPoint(dest.name);
     setDropCoords({ lat: dest.latitude, lng: dest.longitude });
+    setDropSuggestions([]);
+    setShowDropSuggestions(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -102,12 +127,12 @@ export const CreateCabModal: React.FC<CreateCabModalProps> = ({
     }
 
     const payload: CreateCabRequest = {
-      pickupPoint,
-      pickupLat: pickupCoords.lat,
-      pickupLng: pickupCoords.lng,
+      pickupPoint: pickupPoint.trim(),
+      pickupLat: pickupCoords?.lat,
+      pickupLng: pickupCoords?.lng,
       dropPoint: dropPoint.trim(),
-      dropLat: dropCoords.lat,
-      dropLng: dropCoords.lng,
+      dropLat: dropCoords?.lat,
+      dropLng: dropCoords?.lng,
       departureTime: departureInstant,
       totalSeats,
       estimatedFare: fareNumber,
@@ -171,7 +196,15 @@ export const CreateCabModal: React.FC<CreateCabModalProps> = ({
               <input
                 type="text"
                 value={pickupPoint}
-                onChange={(e) => setPickupPoint(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPickupPoint(val);
+                  if (val.trim() === DEFAULT_PICKUP.name) {
+                    setPickupCoords({ lat: DEFAULT_PICKUP.latitude, lng: DEFAULT_PICKUP.longitude });
+                  } else {
+                    setPickupCoords(null);
+                  }
+                }}
                 required
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-[#20251F] focus:ring-1 focus:ring-[#A3D65C] focus:bg-white focus:outline-none"
                 placeholder="e.g. Thapar University Campus, Patiala"
@@ -192,12 +225,41 @@ export const CreateCabModal: React.FC<CreateCabModalProps> = ({
               <input
                 type="text"
                 value={dropPoint}
-                onChange={(e) => setDropPoint(e.target.value)}
+                onChange={(e) => {
+                  setDropPoint(e.target.value);
+                  setDropCoords(null);
+                  setShowDropSuggestions(true);
+                }}
+                onFocus={() => setShowDropSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowDropSuggestions(false), 180)}
                 required
-                placeholder="Search destination (e.g. Chandigarh Airport, Delhi T3)"
+                placeholder="Search destination (e.g. Ardee Mall, Gurgaon or Chandigarh Airport)"
                 className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-[#20251F] focus:ring-1 focus:ring-[#A3D65C] focus:outline-none"
               />
+              {loadingSuggestions && (
+                <Loader2 className="absolute right-3 top-2.5 w-3.5 h-3.5 animate-spin text-slate-400" />
+              )}
+              {showDropSuggestions && dropSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-800">
+                  {dropSuggestions.map((s, idx) => (
+                    <button
+                      type="button"
+                      key={`${s.name}-${idx}`}
+                      onMouseDown={() => handleSelectDestination(s)}
+                      className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+                    >
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                      <span className="line-clamp-2">{s.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
+            {dropCoords && (
+              <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                Coordinates pinned ({dropCoords.lat.toFixed(4)}, {dropCoords.lng.toFixed(4)})
+              </p>
+            )}
 
             {/* Quick Hub Chips */}
             <div className="mt-2 flex flex-wrap gap-1.5">
