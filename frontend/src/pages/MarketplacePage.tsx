@@ -15,8 +15,8 @@ import {
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSavedListingsStore } from '@/store/useSavedListingsStore';
 import { marketplaceService } from '@/services/marketplaceService';
-import { ListingSummaryDto, ListingFilterParams, MarketplaceCategory } from '@/types';
-import { MARKETPLACE_CATEGORIES, SORT_OPTIONS } from '@/constants/marketplace';
+import { ListingSummaryDto, ListingFilterParams } from '@/types';
+import { SORT_OPTIONS } from '@/constants/marketplace';
 import { ListingCard } from '@/components/marketplace/ListingCard';
 import { ListingFilters } from '@/components/marketplace/ListingFilters';
 import { CreateListingModal } from '@/components/marketplace/CreateListingModal';
@@ -120,16 +120,6 @@ export const MarketplacePage: React.FC = () => {
     }));
   };
 
-  // Quick Category Chip Toggle
-  const handleCategorySelect = (category: MarketplaceCategory | 'All') => {
-    setPage(0);
-    setFilters((prev) => ({
-      ...prev,
-      category: category === 'All' ? undefined : category,
-      page: 0,
-    }));
-  };
-
   // Sort change
   const handleSortChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setPage(0);
@@ -210,7 +200,7 @@ export const MarketplacePage: React.FC = () => {
         </button>
       </div>
 
-      {/* Browse Controls (Search, Categories, Drawer toggle, Sort) - Shown only on 'all' tab */}
+      {/* Browse Controls (Search, Drawer toggle, Sort) - Shown only on 'all' tab */}
       {activeTab === 'all' && (
         <div className="space-y-4">
           {/* Search bar + Sort + Filter button */}
@@ -265,36 +255,6 @@ export const MarketplacePage: React.FC = () => {
                 )}
               </button>
             </div>
-          </div>
-
-          {/* Category Pills Bar */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-            <button
-              onClick={() => handleCategorySelect('All')}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
-                !filters.category
-                  ? 'bg-[#20251F] text-[#F6F7F5] shadow-xs dark:bg-gold-500 dark:text-slate-950'
-                  : 'bg-[#E6E9E3] text-[#20251F] border border-[#B7BEB2]/60 hover:bg-[#d8ded4] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800 dark:hover:bg-slate-800'
-              }`}
-            >
-              All Items
-            </button>
-            {MARKETPLACE_CATEGORIES.map((cat) => {
-              const isSelected = filters.category === cat;
-              return (
-                <button
-                  key={cat}
-                  onClick={() => handleCategorySelect(cat)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-medium whitespace-nowrap transition-all ${
-                    isSelected
-                      ? 'bg-[#20251F] text-[#F6F7F5] shadow-xs dark:bg-gold-500 dark:text-slate-950 font-semibold'
-                      : 'bg-[#E6E9E3] text-[#20251F] border border-[#B7BEB2]/60 hover:bg-[#d8ded4] dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {cat}
-                </button>
-              );
-            })}
           </div>
         </div>
       )}
