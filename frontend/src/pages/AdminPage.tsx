@@ -246,9 +246,6 @@ export const AdminPage: React.FC = () => {
         >
           <AlertTriangle className="w-4 h-4" />
           Safety Reports
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[#E6E9E3] text-[#20251F] font-bold">
-            {reports.length}
-          </span>
         </button>
 
         <button
@@ -261,9 +258,6 @@ export const AdminPage: React.FC = () => {
         >
           <ShoppingBag className="w-4 h-4" />
           Marketplace Listings
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[#E6E9E3] text-[#20251F] font-bold">
-            {listings.length}
-          </span>
         </button>
 
         <button
@@ -276,9 +270,6 @@ export const AdminPage: React.FC = () => {
         >
           <Car className="w-4 h-4" />
           Cab Pools
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[#E6E9E3] text-[#20251F] font-bold">
-            {cabs.length}
-          </span>
         </button>
 
         <button
@@ -291,9 +282,6 @@ export const AdminPage: React.FC = () => {
         >
           <Users className="w-4 h-4" />
           User Moderation
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[#E6E9E3] text-[#20251F] font-bold">
-            {users.length}
-          </span>
         </button>
       </div>
 
